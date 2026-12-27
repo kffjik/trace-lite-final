@@ -2,6 +2,7 @@ import html
 import networkx as nx
 import plotly.graph_objects as go
 import streamlit as st
+from bonus import explain, communities, crypto_links
 from risk import load, score, accounts, results, W
 
 st.set_page_config(page_title="TRACE Lite", layout="wide")
@@ -39,7 +40,7 @@ except Exception as e:
     st.error(f"Не удалось обработать файл. {e}")
     st.stop()
 acc = accounts(df)
-t1, t2, t3 = st.tabs(["Данные", "Риски", "Граф"])
+t1, t2, t3, t4 = st.tabs(["Данные", "Риски", "Граф", "Крипто"])
 
 with t1:
     a, b, c = st.columns(3)
@@ -104,6 +105,9 @@ with t3:
                                 color=["#f43f5e" if risk[n] >= 70 else "#f59e0b" if risk[n] >= 40 else "#10b981" for n in g]))
     fig.update_layout(height=600, paper_bgcolor="#151226", plot_bgcolor="#151226", margin=dict(l=10, r=10, t=10, b=10), showlegend=False, xaxis_visible=False, yaxis_visible=False)
     st.plotly_chart(fig)
+    st.download_button("Скачать граф (картинка в HTML)", fig.to_html(include_plotlyjs="cdn"), f"graph_{pick}.html")
+    if st.button("🤖 Объясни этот счёт"):
+        st.info(explain(df, pick))
     row = acc[acc.account == pick].iloc[0]
     st.write(f"**{pick}: {row.risk_score}, {row.level} риск.** {row.reasons}")
     mine = df[(df.sender_account == pick) | (df.receiver_account == pick)]
@@ -116,8 +120,17 @@ with t3:
         st.write(" → ".join(ch))
     if not chains:
         st.write("Цепочки не найдены.")
-    st.subheader("Группы рискованных счетов")
-    sus = df[df.risk_score >= 70]
-    groups = nx.connected_components(nx.from_pandas_edgelist(sus, "sender_account", "receiver_account"))
-    for i, grp in enumerate(sorted(groups, key=len, reverse=True)[:5], 1):
-        st.write(f"Группа {i}: " + ", ".join(sorted(grp)))
+    st.subheader("Сообщества в графе (Louvain)")
+    st.dataframe(communities(df), hide_index=True)
+
+with t4:
+    st.write("Второй CSV с колонками wallet, amount (в тенге), timestamp. Связь: деньги пришли на счёт, "
+             "и в течение 2 часов кошелёк провёл 90–100% этой суммы. Совпадение не доказывает, что это те же деньги.")
+    crypto = st.file_uploader("CSV с крипто-переводами", type="csv", key="crypto")
+    if crypto:
+        try:
+            links = crypto_links(df, crypto)
+            st.write(f"Найдено связей: {len(links)}")
+            st.dataframe(links, hide_index=True)
+        except Exception as e:
+            st.error(f"Не удалось обработать файл. {e}")
