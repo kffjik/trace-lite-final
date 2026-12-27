@@ -14,6 +14,8 @@ def load(src):
     miss = [c for c in COLS if c not in df.columns]
     if miss:
         raise ValueError("Нет колонок: " + ", ".join(miss))
+    if df.empty:
+        raise ValueError("В файле нет операций")
     df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
     for c in ["amount", "sender_account_age_days"]:
         df[c] = pd.to_numeric(df[c], errors="coerce")
