@@ -1,3 +1,4 @@
+import html
 import networkx as nx
 import plotly.graph_objects as go
 import streamlit as st
@@ -8,6 +9,18 @@ st.markdown("""<style>
 .hero{background:linear-gradient(120deg,#2b1055,#7c3aed);color:#fff;padding:24px 28px;border-radius:16px;margin-bottom:16px}
 .hero h1{color:#fff;margin:0;padding:0}.hero p{margin:6px 0 0;opacity:.9}
 [data-testid="stMetric"]{border:1px solid #7c3aed55;border-left:6px solid #7c3aed;border-radius:12px;padding:12px 16px}
+.stApp{background:linear-gradient(180deg,#f3edff 0,#ffffff 420px)}
+.hero{background:linear-gradient(120deg,#0f0c29,#5b21b6,#db2777)!important;box-shadow:0 12px 32px #5b21b655}
+.stTabs [data-baseweb="tab-list"]{gap:8px}
+.stTabs [data-baseweb="tab"]{background:#ede9fe;border-radius:999px;padding:6px 22px}
+.stTabs [aria-selected="true"]{background:#7c3aed}.stTabs [aria-selected="true"] p{color:#fff}
+.stTabs [data-baseweb="tab-highlight"],.stTabs [data-baseweb="tab-border"]{display:none}
+.cards{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.card{flex:1;min-width:160px;color:#fff;border-radius:16px;padding:16px 20px;box-shadow:0 8px 20px #0002}
+.card b{display:block;font-size:34px}
+.alert{background:#1e1b2e;color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:10px;border-left:8px solid #f43f5e}
+.alert span{float:right;background:#f43f5e;border-radius:999px;padding:2px 14px;font-weight:700}
+.alert small{color:#c4b5fd}
 </style>
 <div class="hero"><h1>🔎 TRACE Lite</h1><p><b>Follow the money.</b> Риск-скор — подсказка аналитику, а не обвинение. Решение принимает человек.</p></div>""",
             unsafe_allow_html=True)
@@ -40,10 +53,28 @@ def paint(table):
     return table.style.apply(lambda r: [f"background-color: {color[r.level]}"] * len(r), axis=1)
 
 with t2:
-    x, y, z = st.columns(3)
-    x.metric("🔴 Высокий риск", int((df.risk_score >= 70).sum()))
-    y.metric("🟠 Средний риск", int(df.risk_score.between(40, 69).sum()))
-    z.metric("🟢 Низкий риск", int((df.risk_score < 40).sum()))
+    counts = [int((df.risk_score >= 70).sum()), int(df.risk_score.between(40, 69).sum()), int((df.risk_score < 40).sum())]
+    labels = ["Высокий риск", "Средний риск", "Низкий риск"]
+    colors = ["#e11d48", "#f59e0b", "#10b981"]
+    st.markdown('<div class="cards">' + "".join(f'<div class="card" style="background:{c}">{l}<b>{n}</b></div>'
+                for l, n, c in zip(labels, counts, colors)) + "</div>", unsafe_allow_html=True)
+    left, right = st.columns(2)
+    donut = go.Figure(go.Pie(labels=labels, values=counts, hole=0.65, marker_colors=colors, sort=False))
+    donut.update_layout(title="Все операции", height=330, margin=dict(l=10, r=10, t=50, b=10))
+    left.plotly_chart(donut)
+    hot = df[df.risk_score >= 70]
+    signs = {"массовый сбор": "массовый сбор", "по кругу": "деньги по кругу", "разделили": "разделил и собрал",
+             "транзит": "транзит за час", "переслал": "переслали дальше", "дробление": "дробление",
+             "ночи": "ночь", "серия из": "серия переводов", "крупная сумма": "крупная сумма", "раз выше": "сумма выше обычной"}
+    found = sorted(((int(hot.reasons.str.contains(k).sum()), v) for k, v in signs.items()))
+    bars = go.Figure(go.Bar(x=[n for n, _ in found], y=[v for _, v in found], orientation="h", marker_color="#7c3aed"))
+    bars.update_layout(title="Что встречается в тревогах", height=330, margin=dict(l=10, r=10, t=50, b=10))
+    right.plotly_chart(bars)
+    st.subheader("🚨 Топ-5 тревог")
+    for r in hot.sort_values(["risk_score", "amount"], ascending=False).head(5).itertuples():
+        st.markdown(f'<div class="alert"><span>{r.risk_score}</span><b>{html.escape(str(r.sender_account))} → '
+                    f'{html.escape(str(r.receiver_account))} · {r.amount:,.0f} ₸</b><br>'
+                    f'<small>{html.escape(str(r.transaction_id))}: {r.reasons}</small></div>', unsafe_allow_html=True)
     low = st.slider("Показывать с оценкой от", 0, 100, 70)
     st.subheader("Транзакции")
     cols = ["transaction_id", "risk_score", "level", "reasons", "timestamp", "sender_account", "receiver_account", "amount"]
@@ -64,13 +95,14 @@ with t3:
     fig = go.Figure()
     for u, v in g.edges:
         fig.add_annotation(x=pos[v][0], y=pos[v][1], ax=pos[u][0], ay=pos[u][1], xref="x", yref="y",
-                           axref="x", ayref="y", showarrow=True, arrowhead=3, arrowcolor="gray", standoff=10, text="")
+                           axref="x", ayref="y", showarrow=True, arrowhead=3, arrowcolor="#a78bfa", standoff=10, text="")
     fig.add_scatter(x=[pos[n][0] for n in g], y=[pos[n][1] for n in g], mode="markers+text",
-                    text=list(g), textposition="top center",
+                    text=list(g), textposition="top center", textfont_color="#ffffff",
                     hovertext=[f"{n}: {risk[n]}" for n in g], hoverinfo="text",
                     marker=dict(size=[28 if n == pick else 18 for n in g],
-                                color=["crimson" if risk[n] >= 70 else "orange" if risk[n] >= 40 else "seagreen" for n in g]))
-    fig.update_layout(height=600, showlegend=False, xaxis_visible=False, yaxis_visible=False)
+                                line=dict(width=3, color="#ffffff"),
+                                color=["#f43f5e" if risk[n] >= 70 else "#f59e0b" if risk[n] >= 40 else "#10b981" for n in g]))
+    fig.update_layout(height=600, paper_bgcolor="#151226", plot_bgcolor="#151226", margin=dict(l=10, r=10, t=10, b=10), showlegend=False, xaxis_visible=False, yaxis_visible=False)
     st.plotly_chart(fig)
     row = acc[acc.account == pick].iloc[0]
     st.write(f"**{pick}: {row.risk_score}, {row.level} риск.** {row.reasons}")
