@@ -31,6 +31,10 @@ with st.expander("Как считается риск"):
              "transit": "Транзит за час", "series": "Серия сумм ниже порога", "night": "Ночь", "burst": "Серия за 15 минут",
              "fanin": "5+ отправителей за сутки", "new": "Новый счёт и крупная сумма", "threshold": "Чуть ниже порога"}
     st.table([{"Признак": names[k], "Баллы": v} for k, v in sorted(W.items(), key=lambda x: -x[1])])
+RU = {"transaction_id": "Номер операции", "timestamp": "Дата и время", "sender_account": "Отправитель",
+      "receiver_account": "Получатель", "amount": "Сумма, ₸", "channel": "Канал", "city": "Город",
+      "sender_account_age_days": "Возраст счёта, дней", "account": "Счёт", "risk_score": "Риск (0–100)",
+      "level": "Уровень", "reasons": "Причины"}
 file = st.file_uploader("CSV с транзакциями", type="csv")
 if not file:
     st.stop()
@@ -47,7 +51,7 @@ with t1:
     a.metric("Транзакций", len(df))
     b.metric("Счетов", len(acc))
     c.metric("Сумма, ₸", f"{df.amount.sum():,.0f}")
-    st.dataframe(df.drop(columns=["risk_score", "reasons", "level"]), hide_index=True)
+    st.dataframe(df.drop(columns=["risk_score", "reasons", "level"]), hide_index=True, column_config=RU)
 
 def paint(table):
     color = {"высокий": "#ef444433", "средний": "#f59e0b33", "низкий": "#22c55e22"}
@@ -79,9 +83,9 @@ with t2:
     low = st.slider("Показывать с оценкой от", 0, 100, 70)
     st.subheader("Транзакции")
     cols = ["transaction_id", "risk_score", "level", "reasons", "timestamp", "sender_account", "receiver_account", "amount"]
-    st.dataframe(paint(df[df.risk_score >= low].sort_values("risk_score", ascending=False)[cols]), hide_index=True)
+    st.dataframe(paint(df[df.risk_score >= low].sort_values("risk_score", ascending=False)[cols]), hide_index=True, column_config=RU)
     st.subheader("Счета")
-    st.dataframe(paint(acc[acc.risk_score >= low]), hide_index=True)
+    st.dataframe(paint(acc[acc.risk_score >= low]), hide_index=True, column_config=RU)
     st.download_button("Скачать results.csv", results(df), "results.csv")
 
 with t3:
@@ -111,8 +115,8 @@ with t3:
     row = acc[acc.account == pick].iloc[0]
     st.write(f"**{pick}: {row.risk_score}, {row.level} риск.** {row.reasons}")
     mine = df[(df.sender_account == pick) | (df.receiver_account == pick)]
-    st.dataframe(mine[["transaction_id", "timestamp", "sender_account", "receiver_account", "amount", "risk_score"]], hide_index=True)
-    st.download_button("Скачать отчёт по счёту", mine.to_csv(index=False), f"report_{pick}.csv")
+    st.dataframe(mine[["transaction_id", "timestamp", "sender_account", "receiver_account", "amount", "risk_score"]], hide_index=True, column_config=RU)
+    st.download_button("Скачать отчёт по счёту", mine.rename(columns=RU).to_csv(index=False).encode("utf-8-sig"), f"report_{pick}.csv")
     if st.checkbox("Отметить для проверки", key=f"check_{pick}"):
         st.info("Счёт отмечен аналитиком (до закрытия страницы).")
     st.subheader("Цепочки посредников")
@@ -121,7 +125,7 @@ with t3:
     if not chains:
         st.write("Цепочки не найдены.")
     st.subheader("Сообщества в графе (Louvain)")
-    st.dataframe(communities(df), hide_index=True)
+    st.dataframe(communities(df), hide_index=True, column_config=RU)
 
 with t4:
     st.write("Второй CSV с колонками wallet, amount (в тенге), timestamp. Связь: деньги пришли на счёт, "
@@ -131,6 +135,6 @@ with t4:
         try:
             links = crypto_links(df, crypto)
             st.write(f"Найдено связей: {len(links)}")
-            st.dataframe(links, hide_index=True)
+            st.dataframe(links, hide_index=True, column_config=RU)
         except Exception as e:
             st.error(f"Не удалось обработать файл. {e}")
