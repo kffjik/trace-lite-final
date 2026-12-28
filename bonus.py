@@ -2,7 +2,7 @@
 import networkx as nx
 import pandas as pd
 
-def explain(df, account):
+def explain(df, account, chains=()):
     out = df[df.sender_account == account]
     inc = df[df.receiver_account == account]
     mine = df.loc[out.index.union(inc.index)]
@@ -13,6 +13,11 @@ def explain(df, account):
             "Главные операции:\n")
     for t in top.itertuples():
         text += f"\n- {t.transaction_id}: {t.sender_account} → {t.receiver_account}, {t.amount:,.0f} ₸, оценка {t.risk_score}. {t.reasons}."
+    best = top.iloc[0]
+    net = next((c for c in chains if account in c), None)
+    text += (f"\n\n**Риск операции:** {best.transaction_id}: {best.reasons}."
+             f"\n\n**Риск счёта:** подозрительных операций {int((mine.risk_score >= 70).sum())} из {len(mine)}."
+             "\n\n**Риск сети:** " + ("счёт входит в цепочку " + " → ".join(net) + "." if net else "в цепочках посредников не найден."))
     step = ("Проверить происхождение денег и связанные счета." if mine.risk_score.max() >= 70
             else "Срочных признаков нет, достаточно обычного наблюдения.")
     return text + f"\n\n**Что сделать:** {step} Это подсказка, а не доказательство вины."

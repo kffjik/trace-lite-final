@@ -22,6 +22,15 @@ st.markdown("""<style>
 .alert{background:#1e1b2e;color:#fff;border-radius:14px;padding:12px 16px;margin-bottom:10px;border-left:8px solid #f43f5e}
 .alert span{float:right;background:#f43f5e;border-radius:999px;padding:2px 14px;font-weight:700}
 .alert small{color:#c4b5fd}
+.stApp{background:#0f0c24!important;color:#ede9fe}
+[data-testid="stHeader"]{background:#0f0c24}
+[data-testid="stSidebar"]{background:#17132f}
+.stApp p,.stApp h1,.stApp h2,.stApp h3,.stApp label,.stApp li,[data-testid="stMetricValue"]{color:#ede9fe}
+.hero{background:url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2MDAgMTYwIiBwcmVzZXJ2ZUFzcGVjdFJhdGlvPSJ4TWF4WU1heCBzbGljZSI+PHBhdGggZD0iTTE1MCAxNjBMMjkwIDU1bDQ1IDM1IDU1LTY1IDcwIDc1IDQwLTMwIDEwMCA5MHoiIGZpbGw9IiM2ZDI4ZDkiIG9wYWNpdHk9Ii41NSIvPjxwYXRoIGQ9Ik0yMzAgMTYwbDExMC03MCA1MCAzNSA3MC01NSAxNDAgOTB6IiBmaWxsPSIjMmUxMDY1Ii8+PHBhdGggZD0iTTU0OCAxNjBWNjBtLTkgNGgxOCIgc3Ryb2tlPSIjYzRiNWZkIiBzdHJva2Utd2lkdGg9IjQiLz48Y2lyY2xlIGN4PSI1NDgiIGN5PSI2NCIgcj0iOCIgZmlsbD0iI2Y5YThkNCIvPjwvc3ZnPg==') right bottom/cover no-repeat,linear-gradient(120deg,#1e1b4b,#5b21b6)!important;min-height:150px}
+[data-testid="stMetric"]{background:#1b1738}
+[data-testid="stFileUploaderDropzone"]{background:#1b1738}
+.stApp button{background:#2a2352;border-color:#7c3aed}
+[data-testid="stExpander"] summary{background:#1b1738}
 </style>
 <div class="hero"><h1>🔎 TRACE Lite</h1><p><b>Follow the money.</b> Риск-скор — подсказка аналитику, а не обвинение. Решение принимает человек.</p></div>""",
             unsafe_allow_html=True)
@@ -44,20 +53,33 @@ except Exception as e:
     st.error(f"Не удалось обработать файл. {e}")
     st.stop()
 acc = accounts(df)
-t1, t2, t3, t4 = st.tabs(["Данные", "Риски", "Граф", "Крипто"])
+st.sidebar.title("📈 TRACE Lite")
+page = st.sidebar.radio("Меню", ["🏠 Главная", "🛡️ Риски", "🕸️ Граф", "🪙 Крипто"], label_visibility="collapsed")
+def dark(f):
+    f.update_layout(template="plotly_dark", paper_bgcolor="#1b1738", plot_bgcolor="#1b1738", height=320,
+                    margin=dict(l=10, r=10, t=50, b=10))
+    return f
 
-with t1:
+if page.endswith("Главная"):
     a, b, c = st.columns(3)
     a.metric("Транзакций", len(df))
     b.metric("Счетов", len(acc))
     c.metric("Сумма, ₸", f"{df.amount.sum():,.0f}")
+    l, r = st.columns(2)
+    ch = df.channel.value_counts()
+    pie = go.Figure(go.Pie(labels=ch.index, values=ch.values, hole=0.65,
+                           marker_colors=["#7c3aed", "#f59e0b", "#3b82f6", "#ec4899"]))
+    l.plotly_chart(dark(pie.update_layout(title="Операции по каналам")), theme=None)
+    day = df.groupby(df.timestamp.dt.date).size()
+    line = go.Figure(go.Scatter(x=list(day.index), y=day.values, fill="tozeroy", line_color="#8b5cf6"))
+    r.plotly_chart(dark(line.update_layout(title="Операций по дням")), theme=None)
     st.dataframe(df.drop(columns=["risk_score", "reasons", "level"]), hide_index=True, column_config=RU)
 
 def paint(table):
     color = {"высокий": "#ef444433", "средний": "#f59e0b33", "низкий": "#22c55e22"}
     return table.style.apply(lambda r: [f"background-color: {color[r.level]}"] * len(r), axis=1)
 
-with t2:
+if page.endswith("Риски"):
     counts = [int((df.risk_score >= 70).sum()), int(df.risk_score.between(40, 69).sum()), int((df.risk_score < 40).sum())]
     labels = ["Высокий риск", "Средний риск", "Низкий риск"]
     colors = ["#e11d48", "#f59e0b", "#10b981"]
@@ -66,7 +88,7 @@ with t2:
     left, right = st.columns(2)
     donut = go.Figure(go.Pie(labels=labels, values=counts, hole=0.65, marker_colors=colors, sort=False))
     donut.update_layout(title="Все операции", height=330, margin=dict(l=10, r=10, t=50, b=10))
-    left.plotly_chart(donut)
+    left.plotly_chart(dark(donut), theme=None)
     hot = df[df.risk_score >= 70]
     signs = {"массовый сбор": "массовый сбор", "по кругу": "деньги по кругу", "разделили": "разделил и собрал",
              "транзит": "транзит за час", "переслал": "переслали дальше", "дробление": "дробление",
@@ -74,7 +96,7 @@ with t2:
     found = sorted(((int(hot.reasons.str.contains(k).sum()), v) for k, v in signs.items()))
     bars = go.Figure(go.Bar(x=[n for n, _ in found], y=[v for _, v in found], orientation="h", marker_color="#7c3aed"))
     bars.update_layout(title="Что встречается в тревогах", height=330, margin=dict(l=10, r=10, t=50, b=10))
-    right.plotly_chart(bars)
+    right.plotly_chart(dark(bars), theme=None)
     st.subheader("🚨 Топ-5 тревог")
     for r in hot.sort_values(["risk_score", "amount"], ascending=False).head(5).itertuples():
         st.markdown(f'<div class="alert"><span>{r.risk_score}</span><b>{html.escape(str(r.sender_account))} → '
@@ -88,7 +110,7 @@ with t2:
     st.dataframe(paint(acc[acc.risk_score >= low]), hide_index=True, column_config=RU)
     st.download_button("Скачать results.csv", results(df), "results.csv")
 
-with t3:
+if page.endswith("Граф"):
     pick = st.selectbox("Счёт (сначала самые рискованные)", acc.account)
     hops = st.radio("Шагов от счёта", [1, 2], horizontal=True)
     full = nx.DiGraph()
@@ -119,10 +141,10 @@ with t3:
                                 line=dict(width=3, color="#ffffff"),
                                 color=["#f43f5e" if risk[n] >= 70 else "#f59e0b" if risk[n] >= 40 else "#10b981" for n in g]))
     fig.update_layout(height=600, paper_bgcolor="#151226", plot_bgcolor="#151226", margin=dict(l=10, r=10, t=10, b=10), showlegend=False, xaxis_visible=False, yaxis_visible=False)
-    st.plotly_chart(fig)
+    st.plotly_chart(fig, theme=None)
     st.download_button("Скачать граф (картинка в HTML)", fig.to_html(include_plotlyjs="cdn"), f"graph_{pick}.html")
     if st.button("🤖 Объясни этот счёт"):
-        st.info(explain(df, pick))
+        st.info(explain(df, pick, chains))
     row = acc[acc.account == pick].iloc[0]
     st.write(f"**{pick}: {row.risk_score}, {row.level} риск.** {row.reasons}")
     mine = df[(df.sender_account == pick) | (df.receiver_account == pick)]
@@ -138,7 +160,7 @@ with t3:
     st.subheader("Сообщества в графе (Louvain)")
     st.dataframe(communities(df), hide_index=True, column_config=RU)
 
-with t4:
+if page.endswith("Крипто"):
     st.write("Второй CSV с колонками wallet, amount (в тенге), timestamp. Связь: деньги пришли на счёт, "
              "и в течение 2 часов кошелёк провёл 90–100% этой суммы. Совпадение не доказывает, что это те же деньги.")
     crypto = st.file_uploader("CSV с крипто-переводами", type="csv", key="crypto")
