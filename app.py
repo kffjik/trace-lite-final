@@ -97,12 +97,23 @@ with t3:
     g = full.subgraph(nx.ego_graph(full.to_undirected(), pick, radius=hops).nodes)
     pos = nx.spring_layout(g, seed=1)
     risk = dict(zip(acc.account, acc.risk_score))
+    sus = df[df.risk_score >= 70]
+    sent = sus.groupby("sender_account").receiver_account.nunique().to_dict()
+    got = sus.groupby("receiver_account").sender_account.nunique().to_dict()
+    def role(n):
+        i, o = got.get(n, 0), sent.get(n, 0)
+        if o >= 3: return "распределитель"
+        if i >= 3: return "сборщик"
+        if i and o: return "транзитный"
+        return "источник" if o else "получатель" if i else ""
+    links = {(a, b) for ch in chains for a, b in zip(ch, ch[1:])}
+    st.caption("Стрелка показывает, куда ушли деньги. Жёлтая стрелка — цепочка посредников. Под номером — роль счёта.")
     fig = go.Figure()
     for u, v in g.edges:
         fig.add_annotation(x=pos[v][0], y=pos[v][1], ax=pos[u][0], ay=pos[u][1], xref="x", yref="y",
-                           axref="x", ayref="y", showarrow=True, arrowhead=3, arrowcolor="#a78bfa", standoff=10, text="")
+                           axref="x", ayref="y", showarrow=True, arrowhead=3, arrowcolor="#fbbf24" if (u, v) in links else "#6d6a8a", arrowwidth=3 if (u, v) in links else 1, standoff=10, text="")
     fig.add_scatter(x=[pos[n][0] for n in g], y=[pos[n][1] for n in g], mode="markers+text",
-                    text=list(g), textposition="top center", textfont_color="#ffffff",
+                    text=[f"{n}<br>{role(n)}" for n in g], textposition="top center", textfont_color="#ffffff",
                     hovertext=[f"{n}: {risk[n]}" for n in g], hoverinfo="text",
                     marker=dict(size=[28 if n == pick else 18 for n in g],
                                 line=dict(width=3, color="#ffffff"),
